@@ -62,10 +62,10 @@ def _render_page(message: str = "", error: str = "") -> bytes:
           Mondays and Thursdays
         </div>
         <h1 class="hero-title" style="margin:14px 0 12px;font-size:40px;line-height:1.02;">
-          {escape(CONFIG["newsletter_name"])}
+          "AI Research Brief"
         </h1>
         <p style="margin:0;font-size:18px;line-height:1.6;color:#cbd5e1;max-width:560px;">
-          A high-signal AI paper briefing that filters the flood down to the handful of papers that genuinely matter.
+          An AI paper briefing that filters the flood down to the handful of papers that genuinely matter.
         </p>
         <div style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap;">
           <span style="background:#1e293b;color:#f8fafc;padding:10px 14px;border-radius:999px;font-size:13px;font-weight:800;">Research that actually matters</span>
