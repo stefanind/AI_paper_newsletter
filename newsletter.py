@@ -21,7 +21,16 @@ from db import (
 )
 from fetcher import fetch_arxiv_papers, score_papers
 from mailer import send_newsletter
-from ranker import linkedin_post, meta_summary, rank_papers, summarise_deep, summarise_short
+from ranker import (
+    build_watchlist,
+    issue_brief,
+    linkedin_post,
+    meta_summary,
+    rank_papers,
+    summarise_deep,
+    summarise_short,
+    summary_as_text,
+)
 
 
 WEEKDAY_SUFFIX = {
@@ -91,15 +100,20 @@ def run(dry_run: bool = False) -> None:
         return
 
     short_summaries = summarise_short(featured)
+    breakthrough_paper = next((paper for paper in featured if paper.get("groundbreaking")), featured[0])
     deep_targets = [paper for paper in featured if paper.get("groundbreaking")][: CONFIG["max_deep_dives"]]
+    if breakthrough_paper["paper_id"] not in {paper["paper_id"] for paper in deep_targets}:
+        deep_targets = [breakthrough_paper] + deep_targets
+    deep_targets = deep_targets[: CONFIG["max_deep_dives"]]
     deep_summaries = summarise_deep(deep_targets)
 
     for rank, paper in enumerate(featured, start=1):
         paper_id = paper["paper_id"]
         deep_json = json.dumps(deep_summaries.get(paper_id, {})) if paper_id in deep_summaries else None
+        short_summary = short_summaries.get(paper_id, {})
         update_summaries(
             paper_id=paper_id,
-            short=short_summaries.get(paper_id, ""),
+            short=summary_as_text(short_summary),
             deep=deep_json,
             actionability=paper.get("actionability", "medium"),
             why_matched=paper.get("why_matched", ""),
@@ -109,6 +123,10 @@ def run(dry_run: bool = False) -> None:
         )
 
     themes = meta_summary(featured, short_summaries, issue_label=issue["issue_label"])
+    brief = issue_brief(featured, short_summaries, themes)
+    featured_ids = {paper["paper_id"] for paper in featured}
+    watch_candidates = [paper for paper in candidates if paper["paper_id"] not in featured_ids][:12]
+    watchlist = build_watchlist(watch_candidates, top_k=3)
     if themes:
         print("Themes:", " | ".join(theme["theme"] for theme in themes))
 
@@ -117,6 +135,9 @@ def run(dry_run: bool = False) -> None:
         short_summaries=short_summaries,
         deep_summaries=deep_summaries,
         themes=themes,
+        brief=brief,
+        watchlist=watchlist,
+        breakthrough_paper_id=breakthrough_paper["paper_id"],
         issue_label=issue["issue_label"],
         newsletter_name=CONFIG["newsletter_name"],
         subscribe_url=CONFIG["public_base_url"],

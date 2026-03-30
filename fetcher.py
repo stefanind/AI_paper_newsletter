@@ -1,4 +1,5 @@
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -7,19 +8,23 @@ from datetime import datetime, timedelta, timezone
 from config import CONFIG
 
 
-ARXIV_API_URL = "https://export.arxiv.org/api/query"
+ARXIV_USER_AGENT = "agentic-ai-research-brief/1.0 (contact: newsletter operator)"
 
 
 def fetch_arxiv_papers(lookback_days: int | None = None) -> list[dict]:
     days = lookback_days or CONFIG["lookback_days"]
-    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y%m%d0000")
+    since_dt = datetime.now(timezone.utc) - timedelta(days=days)
 
     print(f"Fetching papers from ArXiv across {len(CONFIG['categories'])} categories...")
 
     papers_by_id: dict[str, dict] = {}
     for index, category in enumerate(CONFIG["categories"]):
-        category_papers = _fetch_category(category, since)
-        print(f"  {category}: {len(category_papers)} papers")
+        try:
+            category_papers = _fetch_category(category, since_dt)
+            print(f"  {category}: {len(category_papers)} papers")
+        except Exception as exc:
+            print(f"  {category}: failed to fetch after retries ({exc})")
+            category_papers = []
 
         for paper in category_papers:
             papers_by_id.setdefault(paper["id"], paper)
@@ -40,28 +45,95 @@ def fetch_arxiv_papers(lookback_days: int | None = None) -> list[dict]:
     return papers
 
 
-def _fetch_category(category: str, since: str) -> list[dict]:
-    query = f"cat:{category} AND submittedDate:[{since} TO 99999999235959]"
-    params = urllib.parse.urlencode(
-        {
-            "search_query": query,
-            "start": 0,
-            "max_results": CONFIG["papers_per_category"],
-            "sortBy": "submittedDate",
-            "sortOrder": "descending",
-        }
-    )
-    url = f"{ARXIV_API_URL}?{params}"
-
-    with urllib.request.urlopen(url, timeout=30) as response:
-        xml_data = response.read()
+def _fetch_category(category: str, since_dt: datetime) -> list[dict]:
+    query = f"cat:{category}"
+    xml_data = _fetch_category_xml(query, category)
 
     papers = _parse_arxiv_xml(xml_data)
+    filtered_papers = []
     for paper in papers:
+        if not _paper_is_recent_enough(paper, since_dt):
+            continue
         paper.setdefault("categories", [])
         if category not in paper["categories"]:
             paper["categories"].append(category)
-    return papers
+        filtered_papers.append(paper)
+    return filtered_papers
+
+
+def _fetch_category_xml(query: str, category: str) -> bytes:
+    last_error: Exception | None = None
+
+    for base_url in CONFIG["arxiv_api_urls"]:
+        params = urllib.parse.urlencode(
+            {
+                "search_query": query,
+                "start": 0,
+                "max_results": CONFIG["papers_per_category"],
+                "sortBy": "submittedDate",
+                "sortOrder": "descending",
+            }
+        )
+        url = f"{base_url}?{params}"
+
+        try:
+            xml_data = _fetch_url_with_retries(url, category)
+            _validate_arxiv_feed(xml_data, category, base_url)
+            return xml_data
+        except Exception as exc:
+            last_error = exc
+            print(f"    {category}: endpoint {base_url} failed ({exc})")
+
+    if last_error is None:
+        raise RuntimeError(f"Failed to fetch category {category}")
+    raise last_error
+
+
+def _fetch_url_with_retries(url: str, category: str, attempts: int = 4) -> bytes:
+    last_error: Exception | None = None
+
+    for attempt in range(1, attempts + 1):
+        request = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": ARXIV_USER_AGENT,
+            },
+        )
+
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            retryable = exc.code >= 500 or exc.code == 429
+            if not retryable or attempt == attempts:
+                break
+            wait_seconds = min(2 ** attempt, 12)
+            print(f"    retrying {category} after HTTP {exc.code} in {wait_seconds}s...")
+            time.sleep(wait_seconds)
+        except urllib.error.URLError as exc:
+            last_error = exc
+            if attempt == attempts:
+                break
+            wait_seconds = min(2 ** attempt, 12)
+            print(f"    retrying {category} after network error in {wait_seconds}s...")
+            time.sleep(wait_seconds)
+
+    if last_error is None:
+        raise RuntimeError(f"Failed to fetch category {category}")
+    raise last_error
+
+
+def _validate_arxiv_feed(xml_data: bytes, category: str, base_url: str) -> None:
+    try:
+        root = ET.fromstring(xml_data)
+    except ET.ParseError as exc:
+        raise RuntimeError(f"non-XML response from {base_url}") from exc
+
+    tag = root.tag.lower()
+    if not tag.endswith("feed"):
+        snippet = xml_data[:160].decode("utf-8", "replace").replace("\n", " ")
+        raise RuntimeError(f"unexpected response root for {category}: {snippet}")
 
 
 def _parse_arxiv_xml(xml_data: bytes) -> list[dict]:
@@ -76,7 +148,7 @@ def _parse_arxiv_xml(xml_data: bytes) -> list[dict]:
             id_node = entry.find("atom:id", ns)
             published_node = entry.find("atom:published", ns)
 
-            if not all([title_node, abstract_node, id_node, published_node]):
+            if any(node is None for node in (title_node, abstract_node, id_node, published_node)):
                 continue
 
             title = (title_node.text or "").strip().replace("\n", " ")
@@ -106,6 +178,14 @@ def _parse_arxiv_xml(xml_data: bytes) -> list[dict]:
             continue
 
     return papers
+
+
+def _paper_is_recent_enough(paper: dict, since_dt: datetime) -> bool:
+    try:
+        published_at = datetime.fromisoformat(paper["published_date"].replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return published_at >= since_dt
 
 
 def keyword_score(paper: dict) -> float:

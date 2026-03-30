@@ -28,6 +28,13 @@ def _csv_env(name: str, default: list[str]) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def _csv_env_raw(name: str, default: list[str]) -> list[str]:
+    value = os.getenv(name)
+    if not value:
+        return default
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
 def _weekday_env(name: str, default: list[int]) -> list[int]:
     raw_values = _csv_env(name, [str(day) for day in default])
     return sorted({int(day) for day in raw_values})
@@ -50,6 +57,13 @@ CONFIG = {
     "archive_base_url": os.getenv("ARCHIVE_BASE_URL", ""),
     "subscribe_host": os.getenv("SUBSCRIBE_HOST", "0.0.0.0" if os.getenv("PORT") else "127.0.0.1"),
     "subscribe_port": _int_env("SUBSCRIBE_PORT", _int_env("PORT", 8080)),
+    "arxiv_api_urls": _csv_env_raw(
+        "ARXIV_API_URLS",
+        [
+            "http://export.arxiv.org/api/query",
+            "https://export.arxiv.org/api/query",
+        ],
+    ),
     "categories": _csv_env(
         "ARXIV_CATEGORIES",
         [
