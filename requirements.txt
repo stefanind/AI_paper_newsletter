@@ -1,4 +1,1 @@
 anthropic
-python-dotenv
-psycopg[binary]
-gunicorn

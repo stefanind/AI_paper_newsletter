@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 
@@ -72,14 +73,29 @@ CONFIG = {
             "cs.CL",
             "cs.CV",
             "cs.NE",
+            "cs.MA",
             "cs.RO",
+            "cs.SE",
             "cs.IR",
             "stat.ML",
         ],
     ),
+    "topic_queries": _csv_env_raw(
+        "ARXIV_TOPIC_QUERIES",
+        [
+            'all:"large language model" OR all:llm OR all:"foundation model"',
+            'all:agent OR all:agentic OR all:"computer use" OR all:"tool use"',
+            'all:reasoning OR all:"test-time compute" OR all:"chain of thought"',
+            'all:multimodal OR all:"vision language" OR all:"vision-language"',
+            'all:alignment OR all:interpretability OR all:safety',
+            'all:attention OR all:architecture OR all:inference OR all:"efficient training"',
+        ],
+    ),
     "papers_to_fetch": _int_env("PAPERS_TO_FETCH", 240),
     "papers_per_category": _int_env("PAPERS_PER_CATEGORY", 50),
+    "papers_per_query": _int_env("PAPERS_PER_QUERY", 30),
     "papers_for_model": _int_env("PAPERS_FOR_MODEL", 80),
+    "model_candidate_pool": _int_env("MODEL_CANDIDATE_POOL", 180),
     "papers_to_feature": _int_env("PAPERS_TO_FEATURE", 8),
     "max_deep_dives": _int_env("MAX_DEEP_DIVES", 3),
     "lookback_days": _int_env("LOOKBACK_DAYS", 4),
@@ -123,6 +139,31 @@ CONFIG = {
             "robotics",
             "state of the art",
             "scaling",
+        ],
+    ),
+    "core_ai_keywords": _csv_env(
+        "CORE_AI_KEYWORDS",
+        [
+            "attention",
+            "architecture",
+            "inference",
+            "pretraining",
+            "pre-training",
+            "self-supervised",
+            "representation learning",
+            "optimizer",
+            "efficiency",
+            "compression",
+            "sparsity",
+            "mixture of experts",
+            "memory",
+            "dataset",
+            "benchmark",
+            "evaluation",
+            "theory",
+            "simulation",
+            "planning",
+            "reasoning",
         ],
     ),
     "author_whitelist": _csv_env("AUTHOR_WHITELIST", []),

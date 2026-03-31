@@ -19,7 +19,7 @@ from db import (
     remove_subscriber,
     update_summaries,
 )
-from fetcher import fetch_arxiv_papers, score_papers
+from fetcher import fetch_arxiv_papers, score_papers, shortlist_for_model
 from mailer import send_newsletter
 from ranker import (
     build_watchlist,
@@ -76,6 +76,7 @@ def resolve_issue_context(now: datetime | None = None) -> dict:
 
 def run(dry_run: bool = False) -> None:
     issue = resolve_issue_context()
+    generated_label = datetime.now(ZoneInfo(issue["timezone"])).strftime("%A, %B %d, %Y")
 
     print("\n" + "=" * 68)
     print(f"  {CONFIG['newsletter_name']} | {issue['issue_label']}")
@@ -87,11 +88,16 @@ def run(dry_run: bool = False) -> None:
     scored_papers = score_papers(raw_papers)
     new_count = insert_papers(scored_papers)
 
-    candidates = get_unfeatured_papers(limit=CONFIG["papers_for_model"])
-    if not candidates:
+    discovery_pool = get_unfeatured_papers(limit=max(CONFIG["model_candidate_pool"], CONFIG["papers_for_model"]))
+    if not discovery_pool:
         print("No unfeatured papers available for this edition.")
         return
 
+    candidates = shortlist_for_model(discovery_pool, CONFIG["papers_for_model"])
+    print(
+        f"\nPrepared {len(candidates)} model candidates from a "
+        f"{len(discovery_pool)}-paper discovery pool..."
+    )
     print(f"\nReviewing {len(candidates)} candidates with the ranking model...\n")
     featured = rank_papers(candidates, top_k=CONFIG["papers_to_feature"], issue_label=issue["issue_label"])
 
@@ -127,8 +133,6 @@ def run(dry_run: bool = False) -> None:
     featured_ids = {paper["paper_id"] for paper in featured}
     watch_candidates = [paper for paper in candidates if paper["paper_id"] not in featured_ids][:12]
     watchlist = build_watchlist(watch_candidates, top_k=3)
-    if themes:
-        print("Themes:", " | ".join(theme["theme"] for theme in themes))
 
     html = build_html(
         papers=featured,
@@ -140,6 +144,7 @@ def run(dry_run: bool = False) -> None:
         breakthrough_paper_id=breakthrough_paper["paper_id"],
         issue_label=issue["issue_label"],
         newsletter_name=CONFIG["newsletter_name"],
+        generated_label=generated_label,
         subscribe_url=CONFIG["public_base_url"],
     )
 

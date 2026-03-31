@@ -1,5 +1,4 @@
 import json
-from datetime import datetime
 
 
 ACTIONABILITY_BADGE = {
@@ -63,10 +62,9 @@ def build_html(
     breakthrough_paper_id: str,
     issue_label: str,
     newsletter_name: str,
+    generated_label: str = "",
     subscribe_url: str = "",
 ) -> str:
-    date_label = datetime.utcnow().strftime("%B %d, %Y")
-
     cta_html = ""
     if subscribe_url:
         cta_html = (
@@ -75,25 +73,6 @@ def build_html(
             'background:#f8fafc;color:#020617;text-decoration:none;border-radius:999px;'
             'font-size:13px;font-weight:700;">Share or subscribe</a>'
         )
-
-    theme_cards = ""
-    theme_icons = ["Signal", "Shift", "Watch"]
-    for index, theme in enumerate(themes[:3]):
-        theme_cards += f"""
-        <div style="flex:1;min-width:180px;background:#111827;border:1px solid #1f2937;
-                    border-radius:18px;padding:18px;">
-          <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;
-                      color:#7dd3fc;font-weight:700;margin-bottom:8px;">
-            {theme_icons[index]}
-          </div>
-          <div style="font-size:15px;font-weight:800;color:#f8fafc;margin-bottom:6px;">
-            {theme['theme']}
-          </div>
-          <div style="font-size:13px;line-height:1.6;color:#cbd5e1;">
-            {theme['description']}
-          </div>
-        </div>
-        """
 
     paper_cards = ""
     breakthrough_card = ""
@@ -190,28 +169,61 @@ def build_html(
     if not breakthrough_card and papers:
         breakthrough_card = paper_cards
 
-    brief_html = ""
-    if brief:
+    signal_html = ""
+    brief_data = brief or {}
+    if brief_data:
         takeaways = "".join(
             f'<li style="margin-bottom:10px;">{item}</li>'
-            for item in brief.get("key_takeaways", [])[:3]
+            for item in brief_data.get("key_takeaways", [])[:3]
         )
-        brief_html = f"""
+        headline_html = ""
+        if brief_data.get("headline"):
+            headline_html = (
+                f'<h2 style="margin:0 0 10px;font-size:24px;line-height:1.25;color:#f8fafc;">'
+                f"{brief_data.get('headline', '')}</h2>"
+            )
+
+        opening_html = ""
+        if brief_data.get("opening"):
+            opening_html = (
+                f'<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#e2e8f0;">'
+                f"{brief_data.get('opening', '')}</p>"
+            )
+
+        takeaways_html = ""
+        if takeaways:
+            takeaways_html = (
+                '<ul style="margin:0 0 16px 18px;padding:0;font-size:14px;line-height:1.65;color:#cbd5e1;">'
+                f"{takeaways}</ul>"
+            )
+
+        skeptic_html = ""
+        if brief_data.get("skeptic_note"):
+            skeptic_html = (
+                '<p style="margin:0;font-size:13px;line-height:1.65;color:#fca5a5;">'
+                f"<strong style=\"color:#f8fafc;\">Skeptic's note:</strong> {brief_data.get('skeptic_note', '')}"
+                "</p>"
+            )
+
+        signal_html = f"""
         <div style="background:#0f172a;border:1px solid #1e293b;border-radius:20px;padding:24px;
                     margin-bottom:22px;">
           <div style="font-size:11px;font-weight:900;letter-spacing:0.1em;text-transform:uppercase;color:#7dd3fc;margin-bottom:10px;">
-            Editor's Brief
+            What mattered this edition
           </div>
-          <h2 style="margin:0 0 10px;font-size:24px;line-height:1.25;color:#f8fafc;">{brief.get('headline', '')}</h2>
-          <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#e2e8f0;">{brief.get('opening', '')}</p>
-          <ul style="margin:0 0 16px 18px;padding:0;font-size:14px;line-height:1.65;color:#cbd5e1;">
-            {takeaways}
-          </ul>
-          <p style="margin:0;font-size:13px;line-height:1.65;color:#fca5a5;">
-            <strong style="color:#f8fafc;">Skeptic's note:</strong> {brief.get('skeptic_note', '')}
-          </p>
+          {headline_html}
+          {opening_html}
+          {takeaways_html}
+          {skeptic_html}
         </div>
         """
+
+    generated_html = ""
+    if generated_label and generated_label != issue_label:
+        generated_html = (
+            f'<div style="margin-top:6px;font-size:12px;color:rgba(255,255,255,0.62);">'
+            f"Generated {generated_label}</div>"
+        )
 
     watchlist_html = ""
     if watchlist:
@@ -266,29 +278,19 @@ def build_html(
         Only the AI papers worth your attention, with deeper analysis reserved for the few that look truly field-shifting.
       </div>
       <div style="margin-top:14px;font-size:13px;color:rgba(255,255,255,0.72);">
-        {issue_label} | Compiled {date_label}
+        Edition: {issue_label}
       </div>
+      {generated_html}
       {cta_html}
     </div>
 
-    {brief_html}
+    {signal_html}
 
     <h2 style="margin:0 0 16px;font-size:13px;font-weight:900;letter-spacing:0.1em;
                text-transform:uppercase;color:#94a3b8;">
       Breakthrough of the issue
     </h2>
     {breakthrough_card}
-
-    <div style="background:#0f172a;border:1px solid #1e293b;border-radius:20px;padding:24px;
-                margin-bottom:22px;">
-      <h2 style="margin:0 0 16px;font-size:13px;font-weight:900;letter-spacing:0.1em;
-                 text-transform:uppercase;color:#94a3b8;">
-        What stood out this edition
-      </h2>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;">
-        {theme_cards}
-      </div>
-    </div>
 
     <h2 style="margin:0 0 16px;font-size:13px;font-weight:900;letter-spacing:0.1em;
                text-transform:uppercase;color:#94a3b8;">
